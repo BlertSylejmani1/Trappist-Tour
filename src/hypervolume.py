@@ -57,6 +57,8 @@ def valid_front(X, R=None):
         R = eval_all(X)
     pool = np.where((R[:, 2] <= 0) & (R[:, 0] < 2500) & (R[:, 1] < 4000))[0]
     checked = {}
+    if len(pool) == 0:
+        return np.array([], dtype=int), np.zeros((0, 2))
     while True:
         nd = pool[pg.non_dominated_front_2d(R[pool, :2])]
         for i in nd:
@@ -66,6 +68,8 @@ def valid_front(X, R=None):
         if not bad:
             break
         pool = np.array([i for i in pool if i not in bad])
+        if len(pool) == 0:
+            return np.array([], dtype=int), np.zeros((0, 2))
     idx = np.array(list(nd))
     Ro = np.array([[checked[i][0], checked[i][1]] for i in idx])
     _, u = np.unique(np.round(Ro, 6), axis=0, return_index=True)

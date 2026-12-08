@@ -9,8 +9,14 @@ tures parashikohet shume mire nga regresioni linear
 
 ku k = numri i kembeve te pershkuara pas hyrjes. Korrelacioni ishte 0.88 - 0.97 (k = 1..5) mbi
 arkivin e turave kur u ndertua heuristika. Per k = 0 heuristika ka pak informacion, sepse P_min
-pas hyrjes eshte pothuajse i njejte per te gjitha drejtimet (~134 dite, kufiri fizik i kapjes). Beam search-i i rendit gjendjet sipas
-DV + lambda * (t + h) ne vend te DV + lambda * t, ashtu si A* perdor f = g + h.
+pas hyrjes eshte pothuajse i njejte per te gjitha drejtimet (~134 dite, kufiri fizik i kapjes).
+
+Kufizim i matur: per turat e shpejta (T < ~1720 dite), qe shkurtohen me frenim me motor dhe jo
+vetem me fly-by, P_min nuk e parashikon kohen e mbetur (korrelacion ~0.0 - 0.3). Aty heuristika
+nuk ndihmon, por as nuk demton dukshem (test me te njejtat cilesime: +120 pa te).
+
+Beam search-i i rendit gjendjet sipas DV + lambda * (t + h) ne vend te DV + lambda * t,
+ashtu si A* perdor f = g + h.
 """
 import numpy as np
 from numba import njit

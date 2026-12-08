@@ -15,17 +15,26 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 os.chdir(HERE); sys.path.insert(0, HERE)
 
 # Konfigurimet qe perseriten ne cikel:
-#   ('beam', B, hyrje per proces, planetet e para, keep, nstart, pjesa e heuristikes)
-#   ('suffix', numri i turave, prerjet, B i vogel, keep, nstart, -)
+#   ('beam', B, hyrje per proces, planetet e para, keep, nstart, pjesa e heuristikes, shkurtimi i hyrjes [dite])
+#   ('suffix', numri i turave, prerjet, B i vogel, keep, nstart, -, -)
+# Run-et me shkurtim > 0 perdorin peshat LAMS_FAST dhe synojne turat e shpejta (T < 1700 dite);
+# run-et me shkurtim 0 ruajne dhe permiresojne pjesen e ngadalte te frontit.
 CONFIGS = [
-    ('beam', 400, 1500, [0], 2, 4, 0.6),
-    ('beam', 600, 2500, [0], 2, 4, 0.8),
-    ('beam', 400, 1500, [0, 1], 2, 4, 0.6),
-    ('suffix', 10, (1, 2, 3), 40, 3, 6, None),
-    ('beam', 500, 2000, [0], 3, 3, 0.7),
-    ('beam', 300, 1200, [1, 5], 2, 4, 0.6),
-    ('beam', 800, 3000, [0], 2, 3, 0.6),
-    ('suffix', 10, (1, 2, 3), 40, 3, 6, None),
+    ('beam', 250, 600, [0], 2, 3, 0.6, 100),
+    ('beam', 250, 600, [0], 2, 3, 0.6, 160),
+    ('beam', 250, 600, [0], 2, 3, 0.6, 60),
+    ('beam', 250, 600, [0], 2, 3, 0.6, 130),
+    ('beam', 400, 1500, [0], 2, 4, 0.6, 0),
+    ('beam', 250, 600, [0], 2, 3, 0.6, 200),
+    ('beam', 250, 600, [0], 2, 3, 0.6, 85),
+    ('beam', 250, 600, [0], 2, 3, 0.6, 40),
+    ('suffix', 10, (1, 2, 3), 40, 3, 6, None, None),
+    ('beam', 250, 600, [0], 2, 3, 0.6, 240),
+    ('beam', 250, 600, [0], 2, 3, 0.6, 115),
+    ('beam', 400, 800, [0], 2, 3, 0.7, 145),
+    ('beam', 600, 2500, [0], 2, 4, 0.8, 0),
+    ('beam', 250, 600, [0, 1], 2, 3, 0.6, 100),
+    ('suffix', 10, (1, 2, 3), 40, 3, 6, None, None),
 ]
 
 
@@ -80,12 +89,13 @@ def main():
         cfg = CONFIGS[k % len(CONFIGS)]
         t0 = time.time()
         if cfg[0] == 'beam':
-            _, B, ne, firsts, keep, nstart, fh = cfg
-            log(f'run {k}: heuristic beam B={B} entries={ne} first planets={firsts} keep={keep} heur={fh} ...')
+            _, B, ne, firsts, keep, nstart, fh, off = cfg
+            log(f'run {k}: heuristic beam B={B} entries={ne} first planets={firsts} keep={keep} heur={fh} '
+                f'entry shortened by {off} days ...')
             X = BS.run(B=B, n_entry=ne, nstart=nstart, seed=2000 + k, procs=a.procs, firsts=firsts,
-                       keep=keep, frac_heur=fh)
+                       keep=keep, frac_heur=fh, offset=off, lams=BS.LAMS_FAST if off > 0 else None)
         else:
-            _, ntours, cuts, Bm, keep, nstart, _ = cfg
+            _, ntours, cuts, Bm, keep, nstart, _, _ = cfg
             log(f'run {k}: suffix re-optimisation of the {ntours} most valuable tours, cuts {cuts} ...')
             with Pool(a.procs) as pool:
                 X = SR.run_suffix(pool, most_valuable(archive, ntours), cuts=cuts, Bm=Bm,

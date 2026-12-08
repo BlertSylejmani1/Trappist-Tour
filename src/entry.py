@@ -4,7 +4,6 @@ Anija nis me shpejtesi 10 km/s; cdo devijim nga 10 km/s kushton DV_init = | |v1|
 Per nje drejtim nisjeje (u, v) ekziston nje kohezgjatje "natyrale" T0 (~1500 dite) per te cilen
 DV_init ~ 0. Ky modul e gjen ate T0.
 """
-import numpy as np
 from numba import njit
 import evaluator as F
 

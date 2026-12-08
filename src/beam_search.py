@@ -4,7 +4,8 @@ Gjendja = (sekuenca e planeteve deri tani, koha t, shpejtesia e mberritjes, DV i
 vektori i pjesshem i vendimeve). Nje ture ka 7 nivele: hyrja + 6 kembe.
 
 Cikli:
-  1. Gjendjet fillestare: mijera drejtime hyrjeje (u, v), secila me T0 qe jep DV_init ~ 0.
+  1. Gjendjet fillestare: mijera drejtime hyrjeje (u, v), secila me T0 qe jep DV_init ~ 0,
+     ose (offset > 0) me hyrje te shkurtuar me `offset` dite, duke paguar DV ne hyrje.
   2. Zgjerimi: per cdo gjendje dhe cdo planet te pavizituar optimizohet kemba tjeter
      (leg_optimizer.py) ne shume dritare kohore; ruhen 1-2 zgjidhjet me te mira per dritare,
      qe te mbetet kompromisi DV / kohe.
@@ -27,18 +28,32 @@ FINE = [5, 6.5, 8, 10, 12, 14.5, 17, 20, 23.5, 27, 31, 36, 42, 48, 55, 63, 72, 8
 FINE_W = list(zip(FINE[:-1], FINE[1:]))
 # Peshat lambda [m/s per dite]: secila perfaqeson nje pike tjeter te frontit Pareto.
 LAMS = [0.3, 0.7, 1.2, 2.0, 3.0, 4.5, 7.0, 10.0, 15.0, 25.0]
+# Peshat per run-et me hyrje te shkurtuar: keto tura synojne pjesen e shpejte te frontit (T < 1700 dite).
+LAMS_FAST = [3.0, 5.0, 7.0, 10.0, 15.0, 25.0, 40.0]
 
 
 def make_entry(args):
-    """Gjendjet fillestare: n drejtime te rastit (u, v) drejt planetit p, me DV_init < 2 m/s."""
-    p, n, seed = args
+    """Gjendjet fillestare: n drejtime te rastit (u, v) drejt planetit p.
+
+    offset = 0: T0 eshte koha "natyrale" (~1500 dite), pa karburant (DV_init < 2 m/s).
+    offset = d > 0: anija mberrin d dite ME HERET; kjo kushton DV_init (~9 m/s per dite),
+    por jep tura me te shkurtra. Keshtu arrihet pjesa e shpejte e frontit (T < 1700 dite),
+    se bashku me frenimin pas fly-by-it te pare, qe e gjen vete optimizimi i kembes."""
+    p, n, seed = args[:3]
+    offset = args[3] if len(args) > 3 else 0.0
     rng = np.random.default_rng(seed)
     out = []
     for _ in range(n):
         u, v = rng.random(), rng.uniform(.25, .75)
         T0, dv0, vin, ok = E.solve_T0(u, v, p)
-        if ok and dv0 < 2.0:
-            out.append(dict(seq=[p], t=T0, dv=dv0, vin=vin.copy(), x=[u, v, T0]))
+        if not ok or dv0 >= 2.0:
+            continue
+        if offset > 0:
+            T0 = T0 - offset
+            dv0, vin, ok = F.entry_leg(u, v, T0, p)
+            if not ok or dv0 >= 2400:
+                continue
+        out.append(dict(seq=[p], t=T0, dv=dv0, vin=vin.copy(), x=[u, v, T0]))
     return out
 
 
@@ -96,10 +111,10 @@ def add_heur(states):
     return states
 
 
-def _lam_pick(states, n, tkey, seen):
+def _lam_pick(states, n, tkey, seen, lams=None):
     """Merr n gjendje duke alternuar renditjet DV + lambda*tkey per te gjitha lambda-t."""
     dv = np.array([s['dv'] for s in states]); t = np.array([tkey(s) for s in states])
-    orders = [np.argsort(dv + l * t) for l in LAMS]
+    orders = [np.argsort(dv + l * t) for l in (LAMS if lams is None else lams)]
     chosen = []; k = 0
     while len(chosen) < n and k < len(states):
         for o in orders:
@@ -113,15 +128,15 @@ def _lam_pick(states, n, tkey, seen):
     return chosen
 
 
-def select(states, B, frac_heur=0.6):
+def select(states, B, frac_heur=0.6, lams=None):
     """Perzgjedhja e beam-it: frac_heur e vendeve sipas DV + lambda*(t + h) (heuristika),
     pjesa tjeter sipas DV + lambda*t (si pa heuristike), per te ruajtur diversitetin."""
     if len(states) <= B:
         return states
     add_heur(states)
     seen = set()
-    a = _lam_pick(states, int(B * frac_heur), lambda s: s['t'] + s['h'], seen)
-    b = _lam_pick(states, B - len(a), lambda s: s['t'], seen)
+    a = _lam_pick(states, int(B * frac_heur), lambda s: s['t'] + s['h'], seen, lams)
+    b = _lam_pick(states, B - len(a), lambda s: s['t'], seen, lams)
     return [states[i] for i in a + b]
 
 
@@ -136,12 +151,15 @@ def select_entries(states, n):
     return [states[i] for i in best + rnd]
 
 
-def run(B=400, n_entry=1500, nstart=4, seed=0, procs=2, firsts=(0,), keep=2, frac_heur=0.6, verbose=True):
+def run(B=400, n_entry=1500, nstart=4, seed=0, procs=2, firsts=(0,), keep=2, frac_heur=0.6, verbose=True,
+        offset=0.0, lams=None):
     """Nje kerkim i plote. B = gjeresia e beam-it, n_entry = drejtime hyrjeje per proces,
-    firsts = planetet e mundshme te para (0 = b). Kthen matricen e turave (N x 34)."""
+    firsts = planetet e mundshme te para (0 = b), offset = shkurtimi i hyrjes [dite],
+    lams = peshat lambda (None = LAMS). Kthen matricen e turave (N x 34)."""
     t0 = time.time()
     with Pool(procs) as pool:
-        ent = pool.map(make_entry, [(p, n_entry, seed * 100 + p * 7 + k) for p in firsts for k in range(procs)])
+        ent = pool.map(make_entry, [(p, n_entry, seed * 100 + p * 7 + k, offset)
+                                    for p in firsts for k in range(procs)])
         st = select_entries([s for e in ent for s in e], 2 * B)
         if verbose:
             print('entry states', len(st), 'best P_min %.1f d' % min(s['P'] for s in st), flush=True)
@@ -152,7 +170,7 @@ def run(B=400, n_entry=1500, nstart=4, seed=0, procs=2, firsts=(0,), keep=2, fra
             if lev == 5:
                 st = kids
                 break
-            st = select(kids, B, frac_heur)
+            st = select(kids, B, frac_heur, lams)
             if verbose:
                 print(f'level {lev} kids {len(kids)} beam {len(st)} minDV {min(s["dv"] for s in st):.1f} '
                       f'minT {min(s["t"] for s in st):.1f}  {time.time() - t0:.0f}s', flush=True)

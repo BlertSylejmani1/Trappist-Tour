@@ -1,4 +1,4 @@
-# Procesi i punës: nga fillimi (64k) deri në 5.815M
+# Procesi i punës: nga fillimi (64k) deri në 5.871M
 
 Ky dokument përshkruan rrugëtimin e projektit me radhë: çfarë provuam, çfarë funksionoi, çfarë jo,
 dhe pse. Kodi i fazave të hershme dhe i eksperimenteve nuk është në repo; këtu ruhen vetëm vlerat
@@ -11,10 +11,13 @@ dhe përfundimet. Në repo është vetëm versioni final.
 | 0 | Algoritme evolucionare (NSGA-II, R-NSGA-II, CMA-ES) mbi gjithë vektorin 34-D | 2.33M |
 | 1 | Analiza fizike + beam search këmbë pas këmbe | 5.792M |
 | 2 | Heuristikë për të ardhmen (si A\*) + rioptimizimi i fundit të turës | 5.812M |
-| 2b | Bashkimi i të gjitha run-eve, me verifikim zyrtar dhe zgjedhje optimale të 100 pikave | **5.815M** |
-| 3 | Eksperimente për vendin e parë (rezultat negativ) | – |
+| 2b | Bashkimi i të gjitha run-eve, me verifikim zyrtar dhe zgjedhje optimale të 100 pikave | 5.815M |
+| 3 | Eksperimente me idetë e fituesve (kryesisht negative, por me një gabim analize) | – |
+| 4 | Hyrje e shkurtuar + frenim pas fly-by-it të parë → tura të shpejta | 5.853M → **5.871M** |
+| 5 | Ide shtesë për të shkuar më lart (të gjitha negative) | – |
 
-Për krahasim, renditja e garës zyrtare: 5.870M (vendi i 1-rë), ~5.73M (i 2-ti), ~5.60M (i 3-ti).
+Rezultati final **5,871,197** është mbi rekordin e tabelës së garës (5,870,437).
+Renditja e garës zyrtare: 5,870,437 (vendi i 1-rë), 5,731,152 (i 2-ti), 5,601,396 (i 3-ti).
 
 ## Faza 0 – Pikënisja: algoritme evolucionare mbi gjithë vektorin (2.33M)
 Qasja e parë e trajtoi problemin si optimizim të përgjithshëm shumë-objektivësh me variabla të
@@ -103,28 +106,76 @@ bashkimit të të gjitha run-eve (1.27 milionë tura): **5,814,770**.
 **Zgjedhja e 100 pikave:** krahas metodës grykëse, implementuam zgjedhjen **optimale** me programim
 dinamik (Bringmann et al., GECCO 2014). Në rastin tonë dhanë të njëjtin rezultat.
 
-## Faza 3 – Eksperimente për vendin e parë (rezultat negativ)
+## Faza 3 – Eksperimente me idetë e fituesve
 Lexuam prezantimin e ekipit fitues (Space Coders, workshop i ESA-s, 2022) dhe provuam idetë e tyre,
 si dhe disa ide tonat:
 
 | Ideja | Rezultati | Shpjegimi |
 |---|---|---|
 | Optimizim lokal me data mbërritjeje (ILS) | 0 | zgjidhjet tona janë në minimume të mprehta: 40 s zhvendosje = +60 m/s |
-| Shkurtimi i hyrjes me ΔV (T0 − 60 ditë) | +1k | anija mbërrin më shpejt dhe kapet më keq; këmbët e tjera zgjaten |
+| Shkurtimi i hyrjes me ΔV (T0 − 60 ditë) | +1k | **gabim analize** – shih më poshtë |
 | Beam me sekuencë fikse (0-1-5-4-3-2-6) | +2.3k | sekuencat ishin tashmë të eksploruara mirë |
 | Kërkim vetëm te "gjuri" (ΔV ≤ 20 m/s) | më keq (1810–1822 ditë kundrejt 1802) | kufizimi i fortë pret rrugët e mira |
 | Data e lirë e mbërritjes te planeti i parë | P_min 133.9 → 133.3 ditë | kufiri i kapjes është fizik |
 | Polish lokal i gjithë vektorit (SLSQP, CMA-ES) | +2k | ndryshimet e vogla "shpërthejnë" në fund të turës |
 
-"Breaking maneuver"-in (ΔV menjëherë pas fly-by-it të parë), idenë kryesore të fituesve, algoritmi
-ynë e kishte gjetur vetë: e gjithë pjesa e frontit nën ~1790 ditë e përdor.
+**Gabimi i analizës.** Shkurtimin e hyrjes e vlerësuam fillimisht vetëm në zonën 1700–1760 ditë, ku
+fronti ynë ishte tashmë i mirë, dhe përfunduam se nuk ndihmon. Duke krahasuar frontin tonë me atë të
+fituesve (të lexuar nga grafiku i prezantimit të tyre) pamë se dallimi ishte **vetëm te turat e
+shpejta, 1500–1700 ditë**: aty ne kishim pak ose aspak pika. Pra ideja duhej provuar pikërisht aty.
+
+## Faza 4 – Hyrje e shkurtuar dhe tura të shpejta (5.853M → 5.871M)
+**Ideja.** Hyrja natyrale (pa karburant) zgjat ~1500 ditë. Nëse T0 shkurtohet me d ditë, anija
+mbërrin më herët, me kosto ΔV ≈ 8.6–9 m/s për çdo ditë. Pas fly-by-it të parë, një manovër frenimi
+(~8 m/s për ditë të fituar) e shkurton orbitën e parë. Këmbët 2–6 janë pothuajse falas. Kështu
+fitohen tura 100–280 ditë më të shpejta, me ΔV deri në ~2400 m/s.
+
+**Implementimi** (në kodin final): `entry.py` llogarit këmbën e hyrjes edhe për T0 të shkurtuar;
+`beam_search.run(..., offset=d)` nis beam-in nga hyrje me shkurtim d ditë dhe përdor vlera më të
+mëdha të λ (`LAMS_FAST` = 3–40 m/s/ditë), sepse turat e shpejta janë në pjesën e "shtrenjtë" të
+frontit. Me `offset = 0` algoritmi jep saktësisht rezultatet e mëparshme.
+
+| Hapi | Hypervolume |
+|---|---:|
+| Para fazës (faza 2b) | 5,814,770 |
+| Dy run të shpejta me shkurtim 60 dhe 100 ditë | 5,853,242 |
+| Run i gjatë: 16.8 orë, 60 run (shkurtime 0–240 ditë + rioptimizim i fundit) | 5,871,078 |
+| Bashkimi i të gjitha run-eve dhe zgjedhja optimale e 100 pikave | **5,871,197** |
+
+Rekordi i tabelës (5,870,437) u kalua pas ~11.5 orësh (run 41). Pas kësaj përmirësimet ishin të
+vogla (+100 deri +500 për run), shenjë konvergjence (grafiku `konvergjenca.png`).
+
+**Fronti final** (grafiku `fronti_pareto.png`): turat shtrihen nga 1522 ditë (ΔV ≈ 2489 m/s) deri në
+1806 ditë (ΔV ≈ 0). Pjesa 1700–1806 ditë mbeti pothuajse e njëjtë; i gjithë përmirësimi erdhi nga
+pjesa e shpejtë e frontit.
+
+## Faza 5 – Ide shtesë (rezultate negative)
+Pas rekordit provuam disa ide të reja tonat. Asnjë nuk dha përmirësim, por secila tregon diçka
+për problemin:
+
+| Ideja | Rezultati | Shpjegimi |
+|---|---|---|
+| ILS (zhvendosje e datave) mbi turat e shpejta | 0 | 2 minuta zhvendosje = +60,000 m/s; minimumet janë shumë të mprehta |
+| Shkurtim i vogël (25 ditë) | 0 | këto tura i gjente tashmë beam-i normal |
+| "Embrion" me sekuencë fikse dhe beam i vogël (B = 60) | më keq | beam-i i vogël humb rrugët e mira |
+| Shkurtime të rastit 0–200 ditë në një run të vetëm | +0 | më mirë disa run me shkurtim të fiksuar |
+| Dritare kohore më të dendura (2 ditë) për këmbën e parë | 0 (3,849,786 vs 3,848,244 në test) | këmba e parë nuk është pengesa |
+| Heuristika për turat e shpejta | korrelacion ~0–0.3 | P_min nuk e parashikon kohën e mbetur kur turat janë të shpejta; pa heuristikë: +120 |
+| Fushatë 1-orëshe me 7 run të shpejta (shkurtime 90–145, pa heuristikë) | +0 | fronti ka konverguar për këtë metodë |
+
+**Kufiri praktik.** Nëse frontit tonë do t'i shtonim edhe të gjitha pikat e frontit të fituesve
+(të lexuara nga grafiku), score-i do të rritej vetëm ~11k. Pra, me këtë model dhe këtë kufi fizik
+të kapjes (~133–134 ditë), hapësira e mbetur për përmirësim është shumë e vogël.
 
 ## Përfundimi
-- **Rezultati final: 5,814,770** = 99.05% e rekordit të njohur (5,870,436), mbi vendin e 2-të.
-- Metoda konvergjon (kthime në rënie të qarta në run-et e gjata).
+- **Rezultati final: 5,871,197**, i verifikuar me kodin zyrtar; +760 mbi rekordin e tabelës
+  (5,870,437) dhe +140k mbi vendin e 2-të.
+- Hapat që sollën më shumë: (1) dekompozimi këmbë pas këmbe me beam search (2.33M → 5.79M),
+  (2) heuristika si A\* (+20k), (3) hyrja e shkurtuar për turat e shpejta (+56k).
+- Mësimi kryesor: përmirësimet e mëdha erdhën nga **kuptimi i strukturës së problemit** (fizika,
+  dekompozimi, ku saktësisht humbiste fronti), jo nga më shumë kohë llogaritjeje.
 - Turat pa karburant janë te ~1802–1806 ditë; kufiri fizik i kapjes (~133 ditë) e vendos minimumin
-  rreth ~1800 ditë. Vlera ~1773 ditë në prezantimin e fituesve është llogaritur, sipas tyre, në një
-  model të thjeshtuar të problemit.
+  rreth ~1800 ditë.
 - Kufiri teorik global i problemit nuk dihet (problem jokonveks, pa vërtetim optimaliteti).
 
 ## Referenca
